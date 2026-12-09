@@ -129,7 +129,7 @@ jobs:
         with:
           working-directory: ${{ matrix.root }}
           terraform-version: 1.17.3
-          tf-api-token: ${{ secrets.TF_API_TOKEN }}
+          tf-token-app-terraform-io: ${{ secrets.TF_API_TOKEN }}
 ```
 
 A matrix reports one check per directory. To keep one required check name that doesn't change with the directories,
@@ -167,13 +167,14 @@ a provider, or a provider version, that nobody reviewed in the lock file. `updat
 add providers to the lock file: it **allows unlocked providers in that repository's CI**. Use it only in a module
 repository, which commits no lock file because its callers lock the providers.
 
-**`tf-api-token`:** a token that reads modules from the private module registry on `app.terraform.io`. Only the
-`terraform init` step receives it, as `TF_TOKEN_app_terraform_io`; `validate`, `test` and TFLint never see it. Pass it
-as a secret, by name (`tf-api-token: ${{ secrets.TF_API_TOKEN }}`); if the calling job is in a reusable workflow,
-its caller passes that secret by name too, never with `secrets: inherit`. A value
-from anywhere else (a token-exchange step's output, say) must be masked where it's produced, by that step calling
-`::add-mask::` on it: the runner logs a step's inputs and environment before the step runs, so masking inside this
-action would come too late. Leave it out when the code uses no private modules.
+**`tf-token-app-terraform-io`:** a token that reads modules from the private module registry on `app.terraform.io`. The
+input is named after the environment variable Terraform reads it from, `TF_TOKEN_app_terraform_io`, which only the
+`terraform init` step receives; `validate`, `test` and TFLint never see it. Pass it as a secret, by name
+(`tf-token-app-terraform-io: ${{ secrets.TF_API_TOKEN }}`); if the calling job is in a reusable workflow, its caller
+passes that secret by name too, never with `secrets: inherit`. A value from anywhere else (a token-exchange step's
+output, say) must be masked where it's produced, by that step calling `::add-mask::` on it: the runner logs a step's
+inputs and environment before the step runs, so masking inside this action would come too late. Leave it out when the
+code uses no private modules.
 
 Environment variables that only provider configurations read (placeholders for arguments that only the real runs
 set, for example) belong to the calling job's `env:`; the action passes nothing of its own to them.
@@ -201,7 +202,7 @@ more permissions, a changed default) is a major release.
 | `validate` | `working-directory` | `.` | The Terraform root or module. |
 | `validate` | `terraform-version` | (none, required) | An exact version, `X.Y.Z`. Anything else fails. |
 | `validate` | `lockfile` | `readonly` | `readonly` or `update`. Anything else fails. |
-| `validate` | `tf-api-token` | empty | The private module registry's token, from a secret. |
+| `validate` | `tf-token-app-terraform-io` | empty | The private module registry's token, from a secret. |
 
 | Item | Value |
 |------|-------|

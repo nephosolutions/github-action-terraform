@@ -20,7 +20,7 @@ inputs:
       update: terraform init may add providers to the lock file, so a provider without a lock entry is accepted.
     required: false
     default: readonly
-  tf-api-token:
+  tf-token-app-terraform-io:
     description: >-
       A token for the private module registry on app.terraform.io, from a secret. Only terraform init receives it.
     required: false
@@ -55,7 +55,7 @@ runs:
       env:
         LOCKFILE: ${{ inputs.lockfile }}
         TF_IN_AUTOMATION: "true"
-        TF_TOKEN_app_terraform_io: ${{ inputs.tf-api-token }}
+        TF_TOKEN_app_terraform_io: ${{ inputs.tf-token-app-terraform-io }}
       run: |
         args=(-backend=false -input=false)
         case "${LOCKFILE}" in
