@@ -1,0 +1,50 @@
+# SPDX-FileCopyrightText: 2026 NephoSolutions srl
+# SPDX-License-Identifier: Apache-2.0
+#
+# TFLint on every Terraform directory below working-directory, as `tflint --recursive` runs it locally.
+# Usage and the interface are in README.md.
+name: TFLint
+description: Runs TFLint, pinned and checksum-verified, recursively below the working directory.
+
+inputs:
+  working-directory:
+    description: The directory to lint recursively, relative to the repository root.
+    required: false
+    default: .
+
+runs:
+  using: composite
+  steps:
+    # A pinned version and its checksum, never "latest": every run lints with the binary that was reviewed, and a new
+    # TFLint release reaches callers only through a release of this action.
+    - name: Set up TFLint
+      uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
+      with:
+        tflint_version: v0.66.0
+        checksums: 22be11cadc25cd02401e94c0ccc91aa63467debb8485c2a755d98f4c0a9d1e2e
+
+    # The plugins and their versions are set in the .tflint.hcl files; the cache follows them.
+    - name: Cache the TFLint plugins
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.tflint.d/plugins
+        key: tflint-${{ runner.os }}-${{ hashFiles(format('{0}/**/.tflint.hcl', inputs.working-directory)) }}
+
+    # TFLint's own behaviour, unchanged: with --recursive it runs in each directory as with --chdir, with that
+    # directory's .tflint.hcl or, without one, its built-in defaults. --init --recursive installs the plugins of all of
+    # them.
+    - name: tflint --init
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        # tflint --init reads plugin releases through the GitHub API, which without a token allows 60 requests an hour
+        # per IP, shared with everyone else on GitHub's runners. The job's own token, for this step only.
+        GITHUB_TOKEN: ${{ github.token }}
+      run: tflint --init --recursive
+
+    # Hidden directories and symlinked directories are skipped: a module that is symlinked into several roots is
+    # linted once, where it lives.
+    - name: tflint
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: tflint --recursive --format compact

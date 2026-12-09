@@ -1,0 +1,85 @@
+# SPDX-FileCopyrightText: 2026 NephoSolutions srl
+# SPDX-License-Identifier: Apache-2.0
+#
+# terraform init (without backend), validate and test in one directory. It touches no backend or state; terraform
+# test applies its run blocks unless they set command = plan (README.md, "validate").
+# Usage and the interface are in README.md.
+name: Terraform Validate
+description: Runs terraform init without backend, terraform validate and terraform test in one directory.
+
+inputs:
+  working-directory:
+    description: The Terraform root or module to validate, relative to the repository root.
+    required: false
+    default: .
+  terraform-version:
+    description: The exact Terraform version, e.g. 1.17.2. Required.
+    required: true
+  lockfile:
+    description: >-
+      readonly: terraform init fails unless .terraform.lock.hcl already records every provider (-lockfile=readonly).
+      update: terraform init may add providers to the lock file, so a provider without a lock entry is accepted.
+    required: false
+    default: readonly
+  tf-token-app-terraform-io:
+    description: >-
+      A token for the private module registry on app.terraform.io, from a secret. Only terraform init receives it.
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    # Runners don't enforce required on composite action inputs, and setup-terraform would pick a version of its own
+    # for an empty one.
+    - name: Check the Terraform version
+      shell: bash
+      env:
+        TERRAFORM_VERSION: ${{ inputs.terraform-version }}
+      run: |
+        if [[ ! "${TERRAFORM_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          echo "::error::terraform-version must be an exact version such as 1.17.2, not '${TERRAFORM_VERSION}'"
+          exit 1
+        fi
+
+    - name: Set up Terraform
+      uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+      with:
+        terraform_version: ${{ inputs.terraform-version }}
+        terraform_wrapper: false
+
+    # The only step that gets the registry token. The lockfile value is never passed to terraform: Terraform knows
+    # only -lockfile=readonly, so update means leaving the flag out.
+    - name: terraform init (without backend)
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        LOCKFILE: ${{ inputs.lockfile }}
+        TF_IN_AUTOMATION: "true"
+        TF_TOKEN_app_terraform_io: ${{ inputs.tf-token-app-terraform-io }}
+      run: |
+        args=(-backend=false -input=false)
+        case "${LOCKFILE}" in
+          readonly) args+=(-lockfile=readonly) ;;
+          update) ;;
+          *)
+            echo "::error::lockfile must be readonly or update, not '${LOCKFILE}'"
+            exit 1
+            ;;
+        esac
+        terraform init "${args[@]}"
+
+    - name: terraform validate
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        TF_IN_AUTOMATION: "true"
+      run: terraform validate
+
+    # Without test files, terraform test reports "0 passed, 0 failed" and succeeds.
+    - name: terraform test
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        TF_IN_AUTOMATION: "true"
+      run: terraform test

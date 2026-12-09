@@ -1,0 +1,6 @@
+# SPDX-FileCopyrightText: 2026 NephoSolutions srl
+# SPDX-License-Identifier: Apache-2.0
+#
+# What a local run of the fixtures leaves behind. The validate fixture has no lock file on purpose (README.md, "Tests").
+.terraform/
+tests/validate/.terraform.lock.hcl
