@@ -157,6 +157,16 @@ The plugin cache is keyed on all `.tflint.hcl` files below `working-directory`. 
 [`tflint/action.yml`](tflint/action.yml) with its checksum; Dependabot doesn't see that pin, so a new TFLint version is
 a pull request here that changes both.
 
+**Plugins come from public repositories.** On a cache miss, `tflint --init` downloads the plugins through the GitHub
+API. The action gives it the job's own token as `GITHUB_TOKEN`, so the requests don't count against GitHub's low limit
+for anonymous ones. That token is read-only and reaches only the calling repository, and no setting gives it access to
+another one: a private repository's Actions access setting shares its actions and workflows, not its releases. So the
+action can't install a ruleset from a private repository. Should one be needed, there are three ways: a token from a
+GitHub App installed on that repository with `contents: read` only, created in the calling job and passed through an
+input added for it (a minor release); making the ruleset's repository public; or a step before the action that puts the
+plugin into `~/.tflint.d/plugins`, which `tflint --init` then leaves alone, skipping the checks of TFLint's own
+download.
+
 ### validate
 
 `terraform init -backend=false -input=false`, `terraform validate` and `terraform test` in `working-directory`, with
