@@ -8,8 +8,9 @@ Two composite actions that check Terraform code in our Terraform repositories, r
   in one directory.
 
 Each calling repository keeps a short workflow of its own: its directories, `terraform fmt` as a plain step,
-placeholders its providers need, runner, permissions and timeouts, and the job that carries its required check name.
-The actions plan and apply nothing.
+placeholders its providers need, runner, permissions and timeouts, and the job that carries its required check name. The
+actions touch no backend or state; `terraform test` runs the test files' `run` blocks, which apply by default (see
+[validate](#validate)).
 
 ## Lifecycle copies
 
@@ -161,6 +162,10 @@ a pull request here that changes both.
 `terraform init -backend=false -input=false`, `terraform validate` and `terraform test` in `working-directory`, with
 `terraform-version` installed. `terraform test` without test files reports `0 passed, 0 failed` and succeeds.
 
+**`terraform test` applies by default.** A `run` block without `command = plan` applies its configuration and destroys
+it again at the end, with whatever credentials the job holds. Mock the providers (`mock_provider`) or set
+`command = plan` in the test files, and give the job no real credentials: placeholders only, as below.
+
 **`lockfile`:** `readonly` (the default) passes `-lockfile=readonly`: init fails unless the committed
 `.terraform.lock.hcl` already records every provider, with its checksums. That keeps a pull request from bringing in
 a provider, or a provider version, that nobody reviewed in the lock file. `update` leaves the flag out, so init may
@@ -174,7 +179,8 @@ input is named after the environment variable Terraform reads it from, `TF_TOKEN
 passes that secret by name too, never with `secrets: inherit`. A value from anywhere else (a token-exchange step's
 output, say) must be masked where it's produced, by that step calling `::add-mask::` on it: the runner logs a step's
 inputs and environment before the step runs, so masking inside this action would come too late. Leave it out when the
-code uses no private modules.
+code uses no private modules. Never set `TF_TOKEN_app_terraform_io` in the job's `env:` instead: every step would see
+it, and the action, which sets that variable for `init` from this input, can't keep it from `validate` and `test`.
 
 Environment variables that only provider configurations read (placeholders for arguments that only the real runs
 set, for example) belong to the calling job's `env:`; the action passes nothing of its own to them.

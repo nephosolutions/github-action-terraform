@@ -36,6 +36,10 @@ runs:
     - name: tflint --init
       shell: bash
       working-directory: ${{ inputs.working-directory }}
+      env:
+        # tflint --init reads plugin releases through the GitHub API, which without a token allows 60 requests an hour
+        # per IP, shared with everyone else on GitHub's runners. The job's own token, for this step only.
+        GITHUB_TOKEN: ${{ github.token }}
       run: tflint --init --recursive
 
     # Hidden directories and symlinked directories are skipped: a module that is symlinked into several roots is

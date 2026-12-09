@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: 2026 NephoSolutions srl
 # SPDX-License-Identifier: Apache-2.0
 #
-# terraform init (without backend), validate and test in one directory. Plans and applies nothing.
+# terraform init (without backend), validate and test in one directory. It touches no backend or state; terraform
+# test applies its run blocks unless they set command = plan (README.md, "validate").
 # Usage and the interface are in README.md.
 name: Terraform Validate
 description: Runs terraform init without backend, terraform validate and terraform test in one directory.
