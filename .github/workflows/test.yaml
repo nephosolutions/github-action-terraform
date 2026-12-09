@@ -1,0 +1,98 @@
+---
+# SPDX-FileCopyrightText: 2026 NephoSolutions srl
+# SPDX-License-Identifier: Apache-2.0
+#
+# Runs both actions from the pull request (uses: ./tflint, uses: ./validate) on their fixtures in tests/, with the
+# public registry only and no token. Every job passes when the actions are right: the negative tests assert their
+# failures inside the Validate job.
+#
+# The job names "TFLint" and "Validate" are required status checks, set in the organization's repository settings
+# (managed as code). Rename them there first.
+name: Test
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tflint:
+    name: TFLint
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Lint the fixture
+        uses: ./tflint
+        with:
+          working-directory: tests/tflint
+
+  validate:
+    name: Validate
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # First the passing run, so that a broken install can't satisfy the negative tests below. The fixture has no
+      # lock file; with update, terraform init writes one.
+      - name: Validate the fixture
+        uses: ./validate
+        with:
+          working-directory: tests/validate
+          terraform-version: 1.17.3
+          lockfile: update
+
+      - name: Remove the lock file
+        run: rm tests/validate/.terraform.lock.hcl
+
+      - name: Validate with a readonly lock file that records no provider (must fail)
+        id: readonly
+        continue-on-error: true
+        uses: ./validate
+        with:
+          working-directory: tests/validate
+          terraform-version: 1.17.3
+          lockfile: readonly
+
+      - name: Validate without a Terraform version (must fail)
+        id: no-version
+        continue-on-error: true
+        uses: ./validate
+        with:
+          working-directory: tests/validate
+          terraform-version: ""
+          lockfile: update
+
+      - name: Check that both runs failed
+        env:
+          READONLY: ${{ steps.readonly.outcome }}
+          NO_VERSION: ${{ steps.no-version.outcome }}
+        run: |
+          ok=true
+          if [ "${READONLY}" != failure ]; then
+            echo "::error::lockfile readonly without a lock file: expected failure, got ${READONLY}"
+            ok=false
+          fi
+          if [ "${NO_VERSION}" != failure ]; then
+            echo "::error::empty terraform-version: expected failure, got ${NO_VERSION}"
+            ok=false
+          fi
+          "${ok}"

@@ -5,6 +5,7 @@
   "packages": {
     ".": {
       "release-type": "simple",
+      "exclude-paths": [".github"],
       "initial-version": "1.0.0",
       "changelog-path": "CHANGELOG.md",
       "changelog-sections": [
